@@ -71,6 +71,7 @@ internal sealed class GameSession {
             if (adapted) { Status("正在准备运行时扩展…"); EngineAdapter.Apply(runtime, false); }
             else Log("使用原版标准启动；窗口设置由游戏配置决定。");
             GamePlugins.Apply(gameDirectory,runtime,Log,profile);
+            StartupImages.Refresh(gameDirectory, Log);
             string profileDirectory = Path.Combine(LauncherPaths.UserRoot,"instances",profile.Id,"profile");
             EngineAdapter.PreparePreferences(profileDirectory, gameDirectory);
             string working = Path.Combine(session,"work"); Directory.CreateDirectory(working);

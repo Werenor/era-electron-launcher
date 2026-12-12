@@ -44,10 +44,10 @@ keystate 采用 Electron 输入事件与 Windows 原生松键校验，修复真�
 .uild.ps1
 ```
 
-脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.0-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
+脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.1-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
 
 ```powershell
-.\dist\EreDeck-v0.8.0-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
+.\dist\EreDeck-v0.8.1-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
 ```
 
 源码包括图形界面、配置存储、进程生命周期、ASAR 适配器、keystate 与原生组件。`build.ps1` 从源码生成组件校验值。
@@ -107,3 +107,7 @@ source/repository/id 为插件身份。缺失时弹窗选择下载、兼容运�
 新声明统一使用完整HTTPS仓库地址和整数 `schemaVersion: 1`，不再使用 `source`。详见[格式规范](docs/manifest-format.md)、[游戏 Schema](schemas/ere.launcher.schema.json)和[插件 Schema](schemas/plugin.schema.json)。旧的v0.6.0启动器不支持新插件声明，需先升级启动器再分发新声明。
 
 升级顺序：先将启动器整包更新到v0.7.0，再更新游戏。旧启动器可使用“检查启动器更新”打开新版Release；新启动器继续支持旧游戏声明，原插件缓存与每游戏启停设置不变。保留自己的游戏目录、存档及启动器配置。
+
+## 启动图自动登记
+
+游戏可添加 res/startup/auto-images.txt 启用此功能。每次启动前，EreDeck 按文件名排序扫描该目录顶层的 PNG、JPG、JPEG、WebP、GIF，重建同目录的 images.csv，注册名从 startup_picture_1 连续编号。此文件由启动器管理，请勿混入手动条目。文件名请避开英文逗号、分号和首尾空格。

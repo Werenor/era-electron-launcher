@@ -21,7 +21,7 @@ internal static class Downloads {
     static HttpClient Client() {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.0");return client;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.1");return client;
     }
     static Dictionary<string,object> Dict(object value) {return (Dictionary<string,object>)value;}
     static string Str(Dictionary<string,object> d,string key) {return d.ContainsKey(key)?Convert.ToString(d[key]):"";}
