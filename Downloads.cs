@@ -21,7 +21,7 @@ internal static class Downloads {
     static HttpClient Client() {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.1");return client;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.2");return client;
     }
     static Dictionary<string,object> Dict(object value) {return (Dictionary<string,object>)value;}
     static string Str(Dictionary<string,object> d,string key) {return d.ContainsKey(key)?Convert.ToString(d[key]):"";}
@@ -39,9 +39,37 @@ internal static class Downloads {
         return result;
     }
     internal static async Task<List<DownloadAsset>> Engines() {using(var client=Client())return ParseEngines(await client.GetStringAsync(EngineApi));}
+    const string Releases = "https://github.com/Werenor/era-electron-launcher/releases/";
+    internal static LauncherRelease FromLatestRedirect(Uri location) {
+        string prefix = Releases + "tag/";
+        if (location == null || !location.IsAbsoluteUri || !location.AbsoluteUri.StartsWith(prefix, StringComparison.Ordinal))
+            throw new IOException("无法确认启动器正式发布地址。");
+        string tag = location.AbsoluteUri.Substring(prefix.Length);
+        Version version;
+        if (!tag.StartsWith("v", StringComparison.Ordinal) || !Version.TryParse(tag.Substring(1), out version)
+            || version.Build < 0 || version.Revision >= 0 || tag != "v" + version)
+            throw new IOException("无法识别正式发布版本号。");
+        string name = "EreDeck-" + tag + "-win-x64.zip";
+        string download = Releases + "download/" + tag + "/";
+        return new LauncherRelease { Tag=tag, Url=location.AbsoluteUri, PackageName=name,
+            Notes="GitHub API 暂时受限，已通过正式发布页确认版本。", PackageUrl=download + name,
+            ChecksumUrl=download + "SHA256SUMS.txt" };
+    }
+    static async Task<LauncherRelease> LatestFromPage() {
+        using (var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false }) { Timeout=TimeSpan.FromSeconds(30) })
+        using (var response = await client.GetAsync(Releases + "latest", HttpCompletionOption.ResponseHeadersRead)) {
+            if (response.StatusCode != HttpStatusCode.Found && response.StatusCode != HttpStatusCode.MovedPermanently)
+                throw new IOException("无法从 GitHub 发布页检查更新。");
+            return FromLatestRedirect(response.Headers.Location);
+        }
+    }
     internal static async Task<LauncherRelease> LauncherLatest() {
-        using(var client=Client()) {
-            var data=Dict(new JavaScriptSerializer().DeserializeObject(await client.GetStringAsync(UpdateApi)));
+        using(var client=Client())
+        using(var response=await client.GetAsync(UpdateApi)) {
+            if (response.StatusCode == HttpStatusCode.Forbidden || (int)response.StatusCode == 429)
+                return await LatestFromPage();
+            response.EnsureSuccessStatusCode();
+            var data=Dict(new JavaScriptSerializer().DeserializeObject(await response.Content.ReadAsStringAsync()));
             string url=Str(data,"html_url");
             if(!url.StartsWith("https://github.com/Werenor/era-electron-launcher/releases/",StringComparison.Ordinal))throw new IOException("更新地址不属于启动器项目。");
             string notes=Str(data,"body"); if(notes.Length>1800)notes=notes.Substring(0,1800)+"…";

@@ -24,27 +24,22 @@ internal sealed class GameSession {
     void Status(string text) { Log(text); if (State != null) State(text); }
     internal void Stop() { stop = true; }
     void CheckStop() { if (stop) throw new OperationCanceledException(); }
-    static void ValidateComponent(string relative,string expected) {
-        string path=Path.Combine(LauncherPaths.Home,relative);
-        if(!File.Exists(path))throw new IOException("启动组件缺失："+relative+"。请完整解压同一版本的启动器发布包。");
-        if(SessionTools.Sha(path)!=expected)throw new IOException("启动组件校验失败："+relative+"。请使用同一完整发布包中的启动器及组件，勿混用不同构建。");
+
+    internal void Start(GameProfile profile, EngineInstall install) {
+        new Thread(() => Run(profile.Copy(), install)) { IsBackground = false, Name = "game-session" }.Start();
     }
-    internal void Start(GameProfile profile, EngineInstall install, EngineMode mode) {
-        new Thread(() => Run(profile.Copy(), install, mode)) { IsBackground = false, Name = "game-session" }.Start();
-    }
-    internal static void ValidateEngine(EngineInstall install, EngineMode mode) {
-        string engine = LauncherPaths.Resolve(install.Directory);
+    internal static void ValidateEngine(EngineInstall install) {
         EngineCatalog.Inspect(install);
-        if (mode.KeyState && !EngineCatalog.Adapted(install)) throw new IOException("该版本尚未适配 keystate 扩展，请选择标准输入模式。");
-        if (EngineCatalog.Adapted(install)) {
-            ValidateComponent(Path.Combine("patches","launcher-window.js"),BuildInfo.BridgeHash);
-            if (mode.KeyState) {ValidateComponent(Path.Combine("patches","keystate.cjs"),BuildInfo.KeyStateHash);ValidateComponent("KeyStateProbe.exe",BuildInfo.HelperHash);}
-        }
     }
     internal static string GameMutexName(string directory) {
         using (var sha = SHA256.Create()) return "Local\\PortArcade.Game." + BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(directory).TrimEnd('\\').ToLowerInvariant()))).Replace("-", "");
     }
-    void Run(GameProfile profile, EngineInstall install, EngineMode mode) {
+    internal static void PrepareGame(string game, string runtime, string preferences, Action<string> log, GameProfile profile) {
+        GamePlugins.Apply(game, runtime, log, profile);
+        StartupImages.Refresh(game, log);
+        EngineAdapter.PreparePreferences(preferences, game);
+    }
+    void Run(GameProfile profile, EngineInstall install) {
         var result = new RunResult { ExitCode = -1, CleanupComplete = true };
         string session = null; FileStream sessionLock = null; Mutex gameLock = null; bool acquired = false;
         Process process = null;
@@ -58,7 +53,7 @@ internal sealed class GameSession {
             try { acquired = gameLock.WaitOne(0); } catch (AbandonedMutexException) { acquired = true; }
             if (!acquired) throw new IOException("这个游戏目录已有运行中的实例。请先关闭它，避免同时写入同一份存档。");
             Status("正在校验引擎与启动组件…");
-            ValidateEngine(install, BuildInfo.Modes[0]); CheckStop();
+            ValidateEngine(install); CheckStop();
             SessionTools.CleanupStale();
             session = Path.Combine(LauncherPaths.Sessions, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(session);
             File.WriteAllText(Path.Combine(session, ".owner"), "PortArcade-keystate-session-v1");
@@ -67,26 +62,15 @@ internal sealed class GameSession {
             string source = LauncherPaths.Resolve(install.Directory);
             Status("正在准备独立引擎副本…");
             CopyTree(source, runtime); CheckStop();
-            bool adapted = EngineCatalog.Adapted(install);
-            if (adapted) { Status("正在准备运行时扩展…"); EngineAdapter.Apply(runtime, false); }
-            else Log("使用原版标准启动；窗口设置由游戏配置决定。");
-            GamePlugins.Apply(gameDirectory,runtime,Log,profile);
-            StartupImages.Refresh(gameDirectory, Log);
+
             string profileDirectory = Path.Combine(LauncherPaths.UserRoot,"instances",profile.Id,"profile");
-            EngineAdapter.PreparePreferences(profileDirectory, gameDirectory);
+            PrepareGame(gameDirectory, runtime, profileDirectory, Log, profile);
             string working = Path.Combine(session,"work"); Directory.CreateDirectory(working);
             var start = new ProcessStartInfo(EngineCatalog.Executable(runtime)) { WorkingDirectory=working, UseShellExecute=false,
                 Arguments="--user-data-dir=\"" + profileDirectory + "\"" };
             start.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE");
-            start.EnvironmentVariables["PORT_ARCADE_GAME_PATH"] = gameDirectory;
-            start.EnvironmentVariables.Remove("PORT_ARCADE_WINDOW_JSON");
-            if (profile.CustomWindow) {
-                object window = profile.AutoMax
-                    ? (object)new { fontSize = profile.FontSize, autoMax = true }
-                    : new { width = profile.Width, height = profile.Height, fontSize = profile.FontSize, autoMax = false };
-                start.EnvironmentVariables["PORT_ARCADE_WINDOW_JSON"] = LauncherStore.Json.Serialize(window);
-            }
-            Log("游戏：" + gameDirectory); Log("引擎：" + install.Name + " / " + mode.Name); Log("临时会话：" + session);
+
+            Log("游戏：" + gameDirectory); Log("引擎：" + install.Name); Log("临时会话：" + session);
             process = Process.Start(start); result.Started = true; Status("运行中 · " + profile.Name);
             bool seenWindow = false; DateTime missingSince = DateTime.MaxValue, stoppingSince = DateTime.MaxValue;
             while (!process.WaitForExit(250)) {

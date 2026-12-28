@@ -25,15 +25,11 @@ public sealed class GameProfile {
     public string Directory { get; set; }
     public string EngineId { get; set; }
     public string ModeId { get; set; }
-    public bool CustomWindow { get; set; }
-    public int Width { get; set; }
-    public int Height { get; set; }
-    public int FontSize { get; set; }
-    public bool AutoMax { get; set; }
+
     public string LastPlayed { get; set; }
     public List<string> DisabledPlugins { get; set; }
     [ScriptIgnore] public string GameVersion { get; set; }
-    public GameProfile() { Width = 1200; Height = 1000; FontSize = 16; ModeId = "standard"; }
+    public GameProfile() { ModeId = "standard"; }
     public override string ToString() { return Name; }
     public GameProfile Copy() { var copy=(GameProfile)MemberwiseClone(); copy.DisabledPlugins=DisabledPlugins==null?new List<string>():new List<string>(DisabledPlugins);return copy; }
 }
@@ -48,11 +44,7 @@ public sealed class LauncherConfig {
     public LauncherConfig() { Schema = 1; Profiles = new List<GameProfile>(); Engines = new List<EngineInstall>();
         KnownLauncherDirectories = new List<string>(); PathNotices = new List<string>(); }
 }
-internal sealed class EngineMode {
-    internal string Id, Name;
-    internal bool KeyState;
-    public override string ToString() { return Name; }
-}
+
 internal static class LauncherStore {
     internal static JavaScriptSerializer Json = new JavaScriptSerializer();
     internal static bool IsGame(string path) {
@@ -63,8 +55,7 @@ internal static class LauncherStore {
         if (profile == null || String.IsNullOrWhiteSpace(profile.Name)) throw new InvalidDataException("游戏名称不能为空。");
         if (!IsGame(LauncherPaths.Resolve(profile.Directory))) throw new InvalidDataException("游戏目录不存在，或缺少 ere/main.js / 打包入口。");
         
-        if (profile.CustomWindow && (profile.FontSize < 10 || profile.FontSize > 32 || (!profile.AutoMax &&
-            (profile.Width < 640 || profile.Width > 3840 || profile.Height < 480 || profile.Height > 2160)))) throw new InvalidDataException("窗口尺寸或字号超出范围。");
+
         if (profile.ModeId != "standard" && profile.ModeId != "keystate") throw new InvalidDataException("未知的启动模式。");
     }
     internal static LauncherConfig Load() {
@@ -77,7 +68,7 @@ internal static class LauncherStore {
         if (File.Exists(Path.Combine(LauncherPaths.Home, "engine", "resources", "app.asar"))) {
             var engine = new EngineInstall { Id = "bundled-510", Name = "随包引擎", Directory = Path.Combine(LauncherPaths.Home,"engine") };
             EngineCatalog.Inspect(engine); result.Engines.Add(engine);
-            if (IsGame(Path.Combine(LauncherPaths.Home, "game"))) result.Profiles.Add(new GameProfile { Id=Guid.NewGuid().ToString("N"), Name="按键状态验证", Directory=Path.Combine(LauncherPaths.Home,"game"), EngineId=engine.Id, ModeId=EngineCatalog.Adapted(engine)?"keystate":"standard" });
+            if (IsGame(Path.Combine(LauncherPaths.Home, "game"))) result.Profiles.Add(new GameProfile { Id=Guid.NewGuid().ToString("N"), Name="按键状态验证", Directory=Path.Combine(LauncherPaths.Home,"game"), EngineId=engine.Id });
         }
         if (result.Profiles.Count > 0) result.SelectedId = result.Profiles[0].Id;
         EnginePaths.Normalize(result,false); return result;

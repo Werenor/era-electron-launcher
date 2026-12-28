@@ -58,9 +58,8 @@ internal static class LauncherPathTests {
             Engine(moved,"84.4.0");config=Config(moved,gamePath,hash);EnginePaths.Normalize(config,true);
             Check(config.Engines[0].Directory==moved,"in-place update stays in selected installation");
             EngineCatalog.Inspect(config.Engines[0]);Check(config.Engines[0].Version=="84.4.0","updated engine metadata is re-read");
-            GameSession.ValidateEngine(config.Engines[0],BuildInfo.Modes[0]);
-            bool incompatible=false;try {GameSession.ValidateEngine(config.Engines[0],BuildInfo.Modes[1]);}catch(IOException error){incompatible=error.Message.Contains("标准输入");}
-            Check(incompatible,"new engine cannot silently receive an unsupported key-state adapter");
+            GameSession.ValidateEngine(config.Engines[0]);
+
             config.Profiles[0].ModeId="keystate";
             using(var form=new LauncherForm(config)) {
                 Check(typeof(LauncherForm).GetField("modes",BindingFlags.Instance|BindingFlags.NonPublic)==null,"input-mode selector removed");

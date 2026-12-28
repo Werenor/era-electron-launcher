@@ -95,5 +95,4 @@ internal static class EngineCatalog {
         var meta = LauncherStore.Json.Deserialize<Dictionary<string, object>>(package);
         engine.Version = meta.ContainsKey("version") ? Convert.ToString(meta["version"]) : "未知版本";
     }
-    internal static bool Adapted(EngineInstall engine) { return engine != null && engine.ArchiveHash == BuildInfo.BaseHash; }
 }

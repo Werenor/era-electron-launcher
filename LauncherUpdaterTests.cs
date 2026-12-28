@@ -7,6 +7,13 @@ using System.Windows.Forms;
 internal static class LauncherUpdaterTests {
     internal static void Run(string root) {
         const string archiveName = "EreDeck-v9.9.9-win-x64.zip";
+        const string releases = "https://github.com/Werenor/era-electron-launcher/releases/";
+        var fallback = Downloads.FromLatestRedirect(new Uri(releases + "tag/v9.9.9"));
+        if (fallback.PackageUrl != releases + "download/v9.9.9/" + archiveName ||
+            fallback.ChecksumUrl != releases + "download/v9.9.9/SHA256SUMS.txt")
+            throw new Exception("Unexpected fallback assets");
+        Reject(() => Downloads.FromLatestRedirect(new Uri("https://example.com/tag/v9.9.9")));
+        Reject(() => Downloads.FromLatestRedirect(new Uri(releases + "tag/v9.9.9-beta")));
         string hash = new string('a', 64);
         if (LauncherUpdater.ExpectedHash(new[] { hash + "  " + archiveName }, archiveName) != hash)
             throw new Exception("Wrong selected update hash");

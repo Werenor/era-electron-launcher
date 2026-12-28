@@ -21,14 +21,16 @@ internal static class LauncherTests {
             Directory.CreateDirectory(Path.Combine(test,"game","ere")); File.WriteAllText(Path.Combine(test,"game","ere","main.js"), "module.exports=async()=>{};");
             var config = LauncherStore.Load(); Verify(config.Profiles.Count == 0 && config.Engines.Count == 0, "clean public first run");
             string engineDir = Path.Combine(test,"engine"); Directory.CreateDirectory(Path.Combine(engineDir,"resources")); File.WriteAllBytes(Path.Combine(engineDir,"era-electron.exe"),new byte[0]); FakeArchive(Path.Combine(engineDir,"resources","app.asar"),"88.3.7");
-            var engine = new EngineInstall { Id="test", Name="Other version", Directory=engineDir }; EngineCatalog.Inspect(engine); Verify(engine.Version=="88.3.7" && !EngineCatalog.Adapted(engine),"unrestricted engine detection");
-            GameSession.ValidateEngine(engine,BuildInfo.Modes[0]); config.Engines.Add(engine);
+            var engine = new EngineInstall { Id="test", Name="Other version", Directory=engineDir }; EngineCatalog.Inspect(engine); Verify(engine.Version=="88.3.7","unrestricted engine detection");
+            GameSession.ValidateEngine(engine); config.Engines.Add(engine);
             config.Profiles.Add(new GameProfile { Id=Guid.NewGuid().ToString("N"), Name="测试游戏", Directory="game", EngineId=engine.Id }); config.SelectedId=config.Profiles[0].Id;
             LauncherStore.Validate(config.Profiles[0],config); LauncherStore.Save(config);
-            Verify(!config.Profiles[0].CustomWindow,"game window size is default");
+            var legacy = LauncherStore.Json.Deserialize<GameProfile>("{\"Name\":\"legacy\",\"Directory\":\"game\",\"CustomWindow\":true,\"Width\":10,\"FontSize\":99}");
+            LauncherStore.Validate(legacy,config);
+            Verify(!LauncherStore.Json.Serialize(legacy).Contains("CustomWindow"),"ignore obsolete window overrides");
             var roundtrip = LauncherStore.Load(); Verify(roundtrip.Profiles[0].Name=="测试游戏", "profile round trip");
-            var copy=roundtrip.Profiles[0].Copy(); copy.Width=1400; Verify(roundtrip.Profiles[0].Width==1200,"copy isolation");
-            copy.CustomWindow=true; copy.Width=10; bool rejected=false; try { LauncherStore.Validate(copy,roundtrip); } catch(InvalidDataException) { rejected=true; } Verify(rejected,"reject invalid settings");
+            var copy=roundtrip.Profiles[0].Copy(); copy.Name="copy"; Verify(roundtrip.Profiles[0].Name=="测试游戏","copy isolation");
+            copy.Name=""; bool rejected=false; try { LauncherStore.Validate(copy,roundtrip); } catch(InvalidDataException) { rejected=true; } Verify(rejected,"reject empty name");
             config.Profiles.Add(new GameProfile { Id=Guid.NewGuid().ToString("N"), Name="另一个游戏", Directory="game", EngineId=engine.Id });
             using(var form=new LauncherForm(config)) {
                 var name=(TextBox)typeof(LauncherForm).GetField("name",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
@@ -54,8 +56,14 @@ internal static class LauncherTests {
             string output=Path.Combine(test,"repacked.asar");
             using(var archive=new EngineArchive(Path.Combine(engineDir,"resources","app.asar"))) archive.Write(output,new Dictionary<string,byte[]> { {"extra.txt",Encoding.UTF8.GetBytes("roundtrip")} });
             using(var archive=new EngineArchive(output)) Verify(Encoding.UTF8.GetString(archive.FileBytes("extra.txt"))=="roundtrip","ASAR writer integrity");
-            string profile=Path.Combine(test,"profile"); EngineAdapter.PreparePreferences(profile,Path.Combine(test,"game"));
-            var prefs=LauncherStore.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(profile,"config.json"))); Verify(Convert.ToString(prefs["last"])==Path.Combine(test,"game"),"generic engine game routing");
+            string profile=Path.Combine(test,"profile");
+            Directory.CreateDirectory(profile);
+            File.WriteAllText(Path.Combine(profile,"config.json"),"{\"last\":\"old\",\"other\":true}");
+            string archivePath=Path.Combine(engineDir,"resources","app.asar");
+            string before=SessionTools.Sha(archivePath);
+            GameSession.PrepareGame(Path.Combine(test,"game"),engineDir,profile,delegate {},config.Profiles[0]);
+            Verify(SessionTools.Sha(archivePath)==before,"standard launch keeps ASAR intact");
+            var prefs=LauncherStore.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(profile,"config.json"))); Verify((bool)prefs["other"] && Convert.ToString(prefs["last"])==Path.Combine(test,"game"),"generic engine game routing");
             LauncherStore.Remove(roundtrip,roundtrip.Profiles[0].Id); Verify(Directory.Exists(Path.Combine(test,"game")) && roundtrip.Profiles.Count==0,"removal preserves game files");
             Verify(GameSession.GameMutexName(test)==GameSession.GameMutexName(test.ToUpperInvariant()),"same game lock normalization");
             SessionTools.CleanupStale(); string session=Path.Combine(LauncherPaths.Sessions,Guid.NewGuid().ToString("N")); Directory.CreateDirectory(session); File.WriteAllText(Path.Combine(session,".owner"),"PortArcade-keystate-session-v1");
@@ -74,7 +82,7 @@ internal static class LauncherTests {
             bool guarded=false;try {EngineManagement.ValidateDelete(cleanupConfig,engine);}catch(IOException){guarded=true;}Verify(guarded,"protect overlapping game directories");
             StartupImagesTests.Run(Path.Combine(test, "startup-images"));
             ManifestFormatTests.Run(Path.Combine(test,"manifest-format")); GameUpdateTests.Run(Path.Combine(test,"game-updates")); LauncherUpdaterTests.Run(Path.Combine(test,"self-update")); LauncherPluginUiTests.Run(Path.Combine(test,"plugin-ui")); GamePluginTests.Run(Path.Combine(test,"plugin-cases")); LauncherPathTests.Run(Path.Combine(test,"path-cases"));
-            File.WriteAllText(report,"PASS startup image discovery and opt-in; update package validation, replacement and rollback; schema v1 validation and legacy manifest/cache compatibility; clean first run; unrestricted engine registration; standard launch; config persistence; auto-save; ASAR read/write; game routing; profile copy; non-destructive removal; session ownership; original window default; download metadata; ZIP installation and traversal rejection; absolute paths across launcher updates; legacy path migration; unique fingerprint recovery; ambiguous and unknown engines require selection; in-place engine updates; incompatible key mode remains explicit; actionable missing-directory errors; offline About with full embedded license and notices; missing engine cleanup; removal preserves game and mode; overlapping directory protection; game versions and recent-first ordering; per-game plugin choices; input selector removed; plugin-tab checks\n");
+            File.WriteAllText(report,"PASS startup image discovery and opt-in; update package validation, replacement and rollback; schema v1 validation and legacy manifest/cache compatibility; clean first run; unrestricted engine registration; standard launch; config persistence; auto-save; ASAR read/write; game routing; profile copy; non-destructive removal; session ownership; legacy window overrides ignored; standard ASAR unchanged; download metadata; ZIP installation and traversal rejection; absolute paths across launcher updates; legacy path migration; unique fingerprint recovery; ambiguous and unknown engines require selection; in-place engine updates; actionable missing-directory errors; offline About with full embedded license and notices; missing engine cleanup; removal preserves game and mode; overlapping directory protection; game versions and recent-first ordering; per-game plugin choices; input selector removed; plugin-tab checks\n");
             return 0;
         } catch(Exception e) { File.WriteAllText(report,e.ToString()); return 1; }
         finally {

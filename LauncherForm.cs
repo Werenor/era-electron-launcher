@@ -14,8 +14,7 @@ internal sealed class LauncherForm : Form {
     readonly ListView pluginList=new ListView();
     readonly System.Collections.Generic.Dictionary<string,string> pluginChecks=new System.Collections.Generic.Dictionary<string,string>();
     bool listingPlugins;
-    readonly NumericUpDown width = new NumericUpDown(), height = new NumericUpDown(), font = new NumericUpDown();
-    readonly CheckBox maximize = new CheckBox(), customWindow = new CheckBox { Text="自定义窗口", AutoSize=true };
+
     readonly Timer autoSave = new Timer { Interval = 350 };
     readonly Label heading = new Label(), summary = new Label(), status = new Label(), saveHint = new Label();
     readonly Button launch = new Button(), stop = new Button();
@@ -31,7 +30,7 @@ internal sealed class LauncherForm : Form {
     bool loading, dirty, closeAfterRun, installing;
     internal LauncherForm(LauncherConfig data) {
         config = data; Icon = new Icon(typeof(LauncherForm), "EreDeck.ico");
-        Text = "EreDeck v0.8.1"; ClientSize = new Size(1100, 730); MinimumSize = new Size(980, 690);
+        Text = "EreDeck v0.8.2"; ClientSize = new Size(1100, 730); MinimumSize = new Size(980, 690);
         StartPosition = FormStartPosition.CenterScreen; Font = new Font("Microsoft YaHei UI", 9.5f);
         BackColor = Color.FromArgb(244, 246, 250); AutoScaleMode = AutoScaleMode.Font;
         BuildSidebar(); BuildContent(); RefreshEngines(); RefreshProfiles(config.SelectedId);
@@ -102,22 +101,17 @@ internal sealed class LauncherForm : Form {
         control.Dock = DockStyle.Fill; control.Margin = new Padding(0, 7, 0, 5); table.Controls.Add(control, 1, row);
     }
     void BuildSettings() {
-        var table = new TableLayoutPanel { Dock = DockStyle.Top, Height = 264, ColumnCount = 2, RowCount = 6 };
+        var table = new TableLayoutPanel { Dock = DockStyle.Top, Height = 135, ColumnCount = 2, RowCount = 3 };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 108)); table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         directory.ReadOnly = true; engines.DropDownStyle = ComboBoxStyle.DropDownList;
-        var dimensions = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
-        width.Minimum = 640; width.Maximum = 3840; height.Minimum = 480; height.Maximum = 2160; width.Width = height.Width = 102;
-        dimensions.Controls.Add(customWindow); dimensions.Controls.Add(width); dimensions.Controls.Add(new Label { Text = "×", Width = 25, TextAlign = ContentAlignment.MiddleCenter }); dimensions.Controls.Add(height);
-        dimensions.Controls.Add(new Label { Text = "  宽 × 高", Width = 90, TextAlign = ContentAlignment.MiddleCenter });
-        font.Minimum = 10; font.Maximum = 32; font.Width = 95;
-        maximize.Text = "启动时最大化"; maximize.AutoSize = true;
-        Row(table, "游戏名称", name, 0); Row(table, "游戏目录", directory, 1); Row(table, "引擎安装", engines, 2); Row(table, "窗口尺寸", dimensions, 3); Row(table, "文字字号", font, 4); Row(table, "窗口行为", maximize, 5);
+
+        Row(table, "游戏名称", name, 0); Row(table, "游戏目录", directory, 1); Row(table, "引擎安装", engines, 2);
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 45 };
         saveHint.AutoSize = true; saveHint.ForeColor = Color.FromArgb(160, 110, 32); saveHint.Padding = new Padding(0, 9, 0, 0); actions.Controls.Add(saveHint);
         settings.Controls.Add(actions); settings.Controls.Add(table);
-        customWindow.CheckedChanged += (s,e)=>{ UpdateWindowControls(); Edited(s,e); };
-        name.TextChanged += Edited; engines.SelectedIndexChanged += (s,e) => { if (loading) return; UpdateModes("standard"); Edited(s,e); }; width.ValueChanged += Edited; height.ValueChanged += Edited; font.ValueChanged += Edited; maximize.CheckedChanged += (s,e) => { UpdateWindowControls(); Edited(s,e); };
+
+        name.TextChanged += Edited; engines.SelectedIndexChanged += Edited;
     }
     void BuildPlugins() {
         pluginPage.Padding=new Padding(12);pluginPage.BackColor=Color.White;
@@ -203,7 +197,7 @@ internal sealed class LauncherForm : Form {
     }
     void BuildAbout() {
         about.Padding=new Padding(16);
-        var title=new Label {Dock=DockStyle.Top,Height=76,Text="EreDeck v0.8.1\r\n独立第三方启动器 · GPL-2.0 许可证",Font=new Font(Font.FontFamily,12),Padding=new Padding(0,5,0,0)};
+        var title=new Label {Dock=DockStyle.Top,Height=76,Text="EreDeck v0.8.2\r\n独立第三方启动器 · GPL-2.0 许可证",Font=new Font(Font.FontFamily,12),Padding=new Padding(0,5,0,0)};
         var documents=new TabControl {Dock=DockStyle.Fill};
         foreach(var entry in new[] {new[]{"许可证","Launcher.LICENSE"},new[]{"第三方声明","Launcher.NOTICES"}}) {
             var page=new TabPage(entry[0]) {Padding=new Padding(10)};
@@ -224,18 +218,7 @@ internal sealed class LauncherForm : Form {
         actions.Controls.Add(Button("引擎官方发布页", (s,e) => Process.Start(new ProcessStartInfo(EngineCatalog.OfficialUrl) { UseShellExecute=true })));
         enginePage.Controls.Add(engineList); enginePage.Controls.Add(actions);
     }
-    void UpdateModes(string desired) {
-        bool old=loading; loading=true;
-        var engine=engines.SelectedItem as EngineInstall;
-        bool adapted=EngineCatalog.Adapted(engine);
-        customWindow.Enabled=adapted; UpdateWindowControls();
-        loading=old;
-    }
-    void UpdateWindowControls() {
-        bool customized = customWindow.Checked && EngineCatalog.Adapted(engines.SelectedItem as EngineInstall);
-        font.Enabled = maximize.Enabled = customized;
-        width.Enabled = height.Enabled = customized && !maximize.Checked;
-    }
+
     void Edited(object sender, EventArgs e) { if (!loading && current != null) { dirty=true; saveHint.Text=""; autoSave.Stop(); autoSave.Start(); } }
     void RefreshProfiles(string selected) {
         loading = true; profiles.Items.Clear();
@@ -253,8 +236,8 @@ internal sealed class LauncherForm : Form {
         settings.Enabled = launch.Enabled = next != null;
         if (next != null) {
             heading.Text = next.Name; summary.Text = "上次启动：" + (String.IsNullOrEmpty(next.LastPlayed) ? "尚未启动" : next.LastPlayed) + "\n" + EnginePaths.Display(next.Directory);
-            customWindow.Checked=next.CustomWindow; name.Text = next.Name; directory.Text = EnginePaths.Display(next.Directory); engines.SelectedItem = config.Engines.Find(e => e.Id == next.EngineId); UpdateModes(next.ModeId);
-            width.Value = Math.Max(640, Math.Min(3840, next.Width)); height.Value = Math.Max(480, Math.Min(2160, next.Height)); font.Value = Math.Max(10, Math.Min(32, next.FontSize)); maximize.Checked = next.AutoMax;
+            name.Text = next.Name; directory.Text = EnginePaths.Display(next.Directory); engines.SelectedItem = config.Engines.Find(e => e.Id == next.EngineId);
+
             config.SelectedId = next.Id;
         } else { heading.Text = "尚未添加游戏"; summary.Text = "可以导入一个本地游戏目录。"; }
         dirty = false; saveHint.Text = ""; loading = false;
@@ -265,7 +248,7 @@ internal sealed class LauncherForm : Form {
         if (current == null) return false;
         try {
             var copy = current.Copy(); copy.Name = name.Text.Trim(); copy.EngineId = engines.SelectedItem == null ? null : ((EngineInstall)engines.SelectedItem).Id; copy.ModeId = "standard";
-            copy.CustomWindow=customWindow.Checked; copy.Width = (int)width.Value; copy.Height = (int)height.Value; copy.FontSize = (int)font.Value; copy.AutoMax = maximize.Checked;
+
             LauncherStore.Validate(copy, config);
             int index = config.Profiles.FindIndex(p => p.Id == current.Id); config.Profiles[index] = copy;
             try { LauncherStore.Save(config); } catch { config.Profiles[index] = current; throw; }
@@ -336,7 +319,7 @@ internal sealed class LauncherForm : Form {
                 var candidate=new EngineInstall {Directory=dialog.SelectedPath}; EngineCatalog.Inspect(candidate);
                 install.Directory=Path.GetFullPath(candidate.Directory); install.Version=candidate.Version; install.ArchiveHash=candidate.ArchiveHash;
                 if(!Persist())return false;
-                RefreshEngines(); if(current!=null) UpdateModes(current.ModeId);
+                RefreshEngines();
                 status.Text="已更新引擎路径，原有游戏绑定保持。"; return true;
             } catch(Exception error) {Error(error.Message);return false;}
         }
@@ -366,7 +349,7 @@ internal sealed class LauncherForm : Form {
         using (var dialog = new FolderBrowserDialog { Description = "选择任意版本的 Era-Electron 引擎目录" }) if (dialog.ShowDialog(this) == DialogResult.OK) {
             try {
                 var install = new EngineInstall { Id = Guid.NewGuid().ToString("N"), Name = Path.GetFileName(dialog.SelectedPath), Directory = dialog.SelectedPath };
-                GameSession.ValidateEngine(install, BuildInfo.Modes[0]); config.Engines.Add(install); Persist(); RefreshEngines(); if (current != null) engines.SelectedItem = String.IsNullOrEmpty(current.EngineId) ? install : config.Engines.Find(i => i.Id == current.EngineId);
+                GameSession.ValidateEngine(install); config.Engines.Add(install); Persist(); RefreshEngines(); if (current != null) engines.SelectedItem = String.IsNullOrEmpty(current.EngineId) ? install : config.Engines.Find(i => i.Id == current.EngineId);
             } catch (Exception error) { Error(error.Message); }
         }
     }
@@ -472,7 +455,7 @@ internal sealed class LauncherForm : Form {
         if (engineList.SelectedItems.Count == 0) { Info("请先选中一个引擎。"); return; }
         var install = (EngineInstall)engineList.SelectedItems[0].Tag; Cursor = Cursors.WaitCursor;
         if(!EnsureEngineLocation(install)) {Cursor=Cursors.Default;return;}
-        try { GameSession.ValidateEngine(install, BuildInfo.Modes[0]); Info("校验通过："+install.Version); }
+        try { GameSession.ValidateEngine(install); Info("校验通过："+install.Version); }
         catch (Exception error) { Error(error.Message); } finally { Cursor = Cursors.Default; }
     }
     void Launch(object sender, EventArgs e) {
@@ -480,9 +463,9 @@ internal sealed class LauncherForm : Form {
         var selectedEngine=engines.SelectedItem as EngineInstall;
         if(selectedEngine==null) {Error("请先登记并选择一个引擎版本。");return;}
         if(!EnsureEngineLocation(selectedEngine) || !SaveEditor(true))return;
-        var profile = current.Copy(); var engine = config.Engines.Find(x => x.Id == profile.EngineId); var mode = BuildInfo.Modes[0];
+        var profile = current.Copy(); var engine = config.Engines.Find(x => x.Id == profile.EngineId);
         if(engine == null) { Error("请先登记并选择一个引擎版本。"); return; }
-        try {GameSession.ValidateEngine(engine,GamePlugins.Declared(LauncherPaths.Resolve(profile.Directory))?BuildInfo.Modes[0]:mode);}catch(Exception error) {Error(error.Message);return;}
+        try {GameSession.ValidateEngine(engine);}catch(Exception error) {Error(error.Message);return;}
         if(!PrepareGamePlugins())return;
         profile=current.Copy();
         foreach(var plugin in pluginList.Items.Cast<ListViewItem>().Select(x=>(GamePlugins.State)x.Tag).Where(x=>!x.Usable)) {
@@ -505,7 +488,7 @@ internal sealed class LauncherForm : Form {
             if (result.Started) { var item = config.Profiles.Find(x => x.Id == profile.Id); if(!recordedStart)item.LastPlayed = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"); Persist();RefreshProfiles(profile.Id); summary.Text = "上次启动：" + item.LastPlayed + "\n" + LauncherPaths.Resolve(item.Directory); }
             if (closeAfterRun) Close();
         });
-        session.Start(profile, engine, mode);
+        session.Start(profile, engine);
     }
     void StopGame(object sender, EventArgs e) { if (session != null && MessageBox.Show("停止游戏可能丢失未保存的进度。确定停止？", "停止游戏", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes) { session.Stop(); stop.Enabled = false; } }
     void OnLauncherClosing(object sender, FormClosingEventArgs e) {
