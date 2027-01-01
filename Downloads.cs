@@ -14,15 +14,14 @@ internal sealed class DownloadAsset {
     internal bool Direct { get { Uri uri; return Uri.TryCreate(Url,UriKind.Absolute,out uri) && uri.Scheme=="https" && uri.AbsolutePath.EndsWith(".zip",StringComparison.OrdinalIgnoreCase); } }
     public override string ToString() {return Tag+" · "+Name+(Direct?"（直接下载）":"（浏览器下载）");}
 }
-internal sealed class LauncherRelease { internal string Tag, Url, Notes, PackageName, PackageUrl, ChecksumUrl; }
+internal sealed class LauncherRelease { internal bool FromPage; internal string Tag, Url, Notes, PackageName, PackageUrl, ChecksumUrl; }
 internal static class Downloads {
     internal const string EngineApi="https://gitgud.io/api/v4/projects/29406/releases?per_page=50";
     internal const string UpdateApi="https://api.github.com/repos/Werenor/era-electron-launcher/releases/latest";
     internal static void ConfigureTls() {
-        // The .NET Framework compiler used by build.ps1 may lack the Tls13 name.
-        const SecurityProtocolType tls13 = (SecurityProtocolType)12288;
+        // Zero is SystemDefault on runtimes that support OS negotiation.
         try {
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | tls13;
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)0;
         } catch (NotSupportedException) {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         }
@@ -30,7 +29,7 @@ internal static class Downloads {
     static HttpClient Client() {
         Downloads.ConfigureTls();
         var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.3");return client;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.4");return client;
     }
     static Dictionary<string,object> Dict(object value) {return (Dictionary<string,object>)value;}
     static string Str(Dictionary<string,object> d,string key) {return d.ContainsKey(key)?Convert.ToString(d[key]):"";}
@@ -47,7 +46,7 @@ internal static class Downloads {
         }
         return result;
     }
-    internal static async Task<List<DownloadAsset>> Engines() {using(var client=Client())return ParseEngines(await client.GetStringAsync(EngineApi));}
+    internal static async Task<List<DownloadAsset>> Engines() {using(var client=Client()) using(var response=await client.GetAsync(EngineApi)) { NetworkDiagnostics.CheckStatus(response); return ParseEngines(await response.Content.ReadAsStringAsync()); }}
     const string Releases = "https://github.com/Werenor/era-electron-launcher/releases/";
     internal static LauncherRelease FromLatestRedirect(Uri location) {
         string prefix = Releases + "tag/";
@@ -60,7 +59,7 @@ internal static class Downloads {
             throw new IOException("无法识别正式发布版本号。");
         string name = "EreDeck-" + tag + "-win-x64.zip";
         string download = Releases + "download/" + tag + "/";
-        return new LauncherRelease { Tag=tag, Url=location.AbsoluteUri, PackageName=name,
+        return new LauncherRelease { FromPage=true, Tag=tag, Url=location.AbsoluteUri, PackageName=name,
             Notes="GitHub API 暂时受限，已通过正式发布页确认版本。", PackageUrl=download + name,
             ChecksumUrl=download + "SHA256SUMS.txt" };
     }
@@ -77,7 +76,7 @@ internal static class Downloads {
         using(var response=await client.GetAsync(UpdateApi)) {
             if (response.StatusCode == HttpStatusCode.Forbidden || (int)response.StatusCode == 429)
                 return await LatestFromPage();
-            response.EnsureSuccessStatusCode();
+            NetworkDiagnostics.CheckStatus(response);
             var data=Dict(new JavaScriptSerializer().DeserializeObject(await response.Content.ReadAsStringAsync()));
             string url=Str(data,"html_url");
             if(!url.StartsWith("https://github.com/Werenor/era-electron-launcher/releases/",StringComparison.Ordinal))throw new IOException("更新地址不属于启动器项目。");
@@ -106,7 +105,7 @@ internal static class Downloads {
     internal static async Task DownloadLauncherFile(string url, string path, long limit) {
         using (var client = Client())
         using (var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead)) {
-            response.EnsureSuccessStatusCode();
+            NetworkDiagnostics.CheckStatus(response);
             long? length = response.Content.Headers.ContentLength;
             if (length > limit) throw new IOException("更新附件超过大小限制。");
             using (var input = await response.Content.ReadAsStreamAsync())
@@ -134,7 +133,7 @@ internal static class Downloads {
             using(var client=Client()) {
                 client.Timeout=TimeSpan.FromMinutes(30);
                 using(var response=await client.GetAsync(asset.Url,HttpCompletionOption.ResponseHeadersRead)) {
-                    response.EnsureSuccessStatusCode(); long total=response.Content.Headers.ContentLength??0,received=0;
+                    NetworkDiagnostics.CheckStatus(response); long total=response.Content.Headers.ContentLength??0,received=0;
                     if(total>2L*1024*1024*1024)throw new IOException("下载包超过 2GB 上限。");
                     using(var input=await response.Content.ReadAsStreamAsync()) using(var output=File.Create(file)) {
                         byte[] buffer=new byte[131072];int n;long last=0;
@@ -201,6 +200,6 @@ internal sealed class ReleaseDialog : Form {
             foreach(var item in list)assets.Items.Add(item);
             if(list.Count>0){assets.SelectedIndex=0;ok.Enabled=true;hint.Text="请选择版本和下载资源；网盘链接会打开浏览器。";}
             else hint.Text="官方暂未提供可用下载链接，可通过官方发布页下载。";
-        }catch(Exception error){if(!IsDisposed)hint.Text="获取发布列表失败："+error.Message;}};
+        }catch(Exception error){if(!IsDisposed)hint.Text="获取发布列表失败："+NetworkDiagnostics.Explain(error);}};
     }
 }

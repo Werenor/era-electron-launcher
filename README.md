@@ -2,6 +2,12 @@
 
 ERE 游戏启动与管理工具。集中管理本地 Era-Electron 游戏与多个引擎版本，选择游戏后启动，退出时清理临时引擎。
 
+## 网络检测
+
+在「运行日志」点「网络检测」，等待按钮恢复后可复制本次结果。检测会请求 GitGud 引擎列表、GitHub 启动器版本和所选游戏的更新信息，不下载更新包。没有选择游戏或游戏未声明仓库时跳过该项。报告显示各站点的系统代理使用情况和 TLS 协商策略，不显示代理地址、本地路径或实际协商版本。
+
+握手失败时请检查 Windows 更新、TLS 支持及系统代理。旧系统若仅支持 TLS 1.2，可能无法访问要求 TLS 1.3 的站点。遇到请求限流请稍后再试。启动器查询 GitHub API 收到 403 或 429 时会尝试正式发布页。
+
 ## 使用
 
 下载 Windows x64 发布包，完整解压，双击 **StartGame.exe**。需要 Windows 10/11 与系统 .NET Framework 4.8；无需安装 Python，无需管理员权限。发行包不附带引擎或游戏。
@@ -44,10 +50,10 @@ keystate 采用 Electron 输入事件与 Windows 原生松键校验，修复真�
 .uild.ps1
 ```
 
-脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.3-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
+脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.4-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
 
 ```powershell
-.\dist\EreDeck-v0.8.3-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
+.\dist\EreDeck-v0.8.4-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
 ```
 
 为兼容旧版自动更新器，发布包仍保留原来的四个文件。启动器不再加载内置补丁，实时按键由游戏声明的独立插件提供。

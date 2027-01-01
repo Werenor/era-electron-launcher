@@ -50,7 +50,12 @@ internal static class GameUpdates {
    Downloads.ConfigureTls();
    using(var client=new HttpClient {Timeout=TimeSpan.FromSeconds(25)}) {
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Era-Electron-Launcher");
-    return await Check(directory,endpoint=>client.GetStringAsync(endpoint));
+    return await Check(directory,async endpoint=>{
+     using(var response=await client.GetAsync(endpoint)){
+      NetworkDiagnostics.CheckStatus(response);
+      return await response.Content.ReadAsStringAsync();
+     }
+    });
    }
   }
   string sha,download,remoteJson,message="";

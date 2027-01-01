@@ -19,8 +19,14 @@ internal static class LauncherTests {
         try {
             Downloads.ConfigureTls();
             var protocols = System.Net.ServicePointManager.SecurityProtocol;
-            Verify(protocols == System.Net.SecurityProtocolType.Tls12 ||
-                protocols == (System.Net.SecurityProtocolType.Tls12 | (System.Net.SecurityProtocolType)12288), "Unexpected TLS protocols");
+            Verify((int)protocols == 0 || protocols == System.Net.SecurityProtocolType.Tls12, "Unexpected TLS protocols");
+            Verify(NetworkDiagnostics.HttpError(403, "0", false).Contains("受限"), "quota");
+            Verify(NetworkDiagnostics.HttpError(403, null, false).Contains("权限"), "permissions");
+            Verify(NetworkDiagnostics.HttpError(429, null, false).Contains("受限"), "rate limit");
+            Verify(NetworkDiagnostics.Explain(new Exception("outer", new System.Net.WebException("inner",
+                System.Net.WebExceptionStatus.SecureChannelFailure))).Contains("TLS"), "handshake");
+            Verify(NetworkDiagnostics.Explain(new TimeoutException()).Contains("超时"), "timeout");
+            Verify(!NetworkDiagnostics.Explain(new IOException("private-path"), true).Contains("private-path"), "private diagnostics");
             Directory.CreateDirectory(test); LauncherPaths.UserRoot = Path.Combine(test, "user"); LauncherPaths.Home = test;
             Directory.CreateDirectory(Path.Combine(test,"game","ere")); File.WriteAllText(Path.Combine(test,"game","ere","main.js"), "module.exports=async()=>{};");
             var config = LauncherStore.Load(); Verify(config.Profiles.Count == 0 && config.Engines.Count == 0, "clean public first run");
@@ -37,6 +43,7 @@ internal static class LauncherTests {
             copy.Name=""; bool rejected=false; try { LauncherStore.Validate(copy,roundtrip); } catch(InvalidDataException) { rejected=true; } Verify(rejected,"reject empty name");
             config.Profiles.Add(new GameProfile { Id=Guid.NewGuid().ToString("N"), Name="另一个游戏", Directory="game", EngineId=engine.Id });
             using(var form=new LauncherForm(config)) {
+                Verify(form.Controls.Find("networkCheck",true).Length == 1, "network check button");
                 var name=(TextBox)typeof(LauncherForm).GetField("name",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(form);
                 name.Text="自动保存测试"; var wait=System.Diagnostics.Stopwatch.StartNew();
                 while(wait.ElapsedMilliseconds<700) { Application.DoEvents(); Thread.Sleep(10); }

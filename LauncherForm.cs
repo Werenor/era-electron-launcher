@@ -30,7 +30,7 @@ internal sealed class LauncherForm : Form {
     bool loading, dirty, closeAfterRun, installing;
     internal LauncherForm(LauncherConfig data) {
         config = data; Icon = new Icon(typeof(LauncherForm), "EreDeck.ico");
-        Text = "EreDeck v0.8.3"; ClientSize = new Size(1100, 730); MinimumSize = new Size(980, 690);
+        Text = "EreDeck v0.8.4"; ClientSize = new Size(1100, 730); MinimumSize = new Size(980, 690);
         StartPosition = FormStartPosition.CenterScreen; Font = new Font("Microsoft YaHei UI", 9.5f);
         BackColor = Color.FromArgb(244, 246, 250); AutoScaleMode = AutoScaleMode.Font;
         BuildSidebar(); BuildContent(); RefreshEngines(); RefreshProfiles(config.SelectedId);
@@ -166,7 +166,7 @@ internal sealed class LauncherForm : Form {
         try {
             await System.Threading.Tasks.Task.Run(()=>GamePlugins.InstallOne(plugin,text=>UI(()=>status.Text=text)));
             CheckCurrentPlugins(true);status.Text="插件已安装";
-        }catch(Exception error){Error("插件安装失败："+error.Message);}
+        }catch(Exception error){Error("插件安装失败：" + NetworkDiagnostics.Explain(error));}
         finally{installing=false;sidebar.Enabled=settings.Enabled=enginePage.Enabled=pluginPage.Enabled=launch.Enabled=true;}
     }
     bool PrepareGamePlugins() {
@@ -187,7 +187,27 @@ internal sealed class LauncherForm : Form {
         var actions = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 43, Padding = new Padding(0, 7, 0, 0) };
         actions.Controls.Add(Button("打开本次日志", (s, e) => { if (lastLog != null && File.Exists(lastLog)) Process.Start(new ProcessStartInfo(lastLog) { UseShellExecute = true }); else Info("还没有运行日志。"); }));
         actions.Controls.Add(Button("打开日志目录", OpenLogs));
+        var diagnostics = Button("网络检测", CheckNetwork);
+        diagnostics.Name = "networkCheck";
+        actions.Controls.Add(diagnostics);
         logs.Controls.Add(output); logs.Controls.Add(actions);
+    }
+    async void CheckNetwork(object sender, EventArgs e) {
+        var button = (Button)sender;
+        button.Enabled = false;
+        button.Text = "检测中…";
+        try {
+            string directory = current == null ? null : LauncherPaths.Resolve(current.Directory);
+            string report = await System.Threading.Tasks.Task.Run(() => NetworkDiagnostics.Run(directory));
+            if (IsDisposed || output.IsDisposed) return;
+            output.AppendText(Environment.NewLine + "── 网络检测 " + DateTime.Now.ToString("HH:mm:ss") + " ──" +
+                Environment.NewLine + report + Environment.NewLine);
+            output.ScrollToCaret();
+        } catch (Exception error) {
+            if (!IsDisposed) Error(NetworkDiagnostics.Explain(error));
+        } finally {
+            if (!button.IsDisposed) { button.Enabled = true; button.Text = "网络检测"; }
+        }
     }
     internal static string LegalText(string resource) {
         using(var stream=typeof(LauncherForm).Assembly.GetManifestResourceStream(resource)) {
@@ -197,7 +217,7 @@ internal sealed class LauncherForm : Form {
     }
     void BuildAbout() {
         about.Padding=new Padding(16);
-        var title=new Label {Dock=DockStyle.Top,Height=76,Text="EreDeck v0.8.3\r\n独立第三方启动器 · GPL-2.0 许可证",Font=new Font(Font.FontFamily,12),Padding=new Padding(0,5,0,0)};
+        var title=new Label {Dock=DockStyle.Top,Height=76,Text="EreDeck v0.8.4\r\n独立第三方启动器 · GPL-2.0 许可证",Font=new Font(Font.FontFamily,12),Padding=new Padding(0,5,0,0)};
         var documents=new TabControl {Dock=DockStyle.Fill};
         foreach(var entry in new[] {new[]{"许可证","Launcher.LICENSE"},new[]{"第三方声明","Launcher.NOTICES"}}) {
             var page=new TabPage(entry[0]) {Padding=new Padding(10)};
@@ -368,7 +388,7 @@ internal sealed class LauncherForm : Form {
                     } finally {installing=false;if(button!=null)button.Enabled=true;}
                 }
             }
-        } catch(Exception error) {Error(error.Message);}
+        } catch(Exception error) {Error(NetworkDiagnostics.Explain(error));}
     }
     async void InstallEngineZip(object sender, EventArgs e) {
         try {
@@ -400,7 +420,7 @@ internal sealed class LauncherForm : Form {
             string heading=result.Comparison.HasValue?"发现游戏更新":"发现不同版本，无法自动判断版本先后";
             if(MessageBox.Show(this,title+"\n"+message+"\n\n"+result.Notes+"\n\n下载此提交的源码 ZIP？只会打开下载链接，不覆盖游戏、存档或设置。","游戏更新："+heading,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)
                 Process.Start(new ProcessStartInfo(result.Url){UseShellExecute=true});
-        }catch(Exception error){Error("游戏更新检查失败："+error.Message);}
+        }catch(Exception error){Error("游戏更新检查失败：" + NetworkDiagnostics.Explain(error));}
         finally {if(button!=null&&!button.IsDisposed)button.Enabled=true;}
     }
     async void CheckUpdate(object sender, EventArgs e) {
@@ -440,7 +460,7 @@ internal sealed class LauncherForm : Form {
             installing = false;
             Close();
         } catch (Exception error) {
-            Error("启动器更新失败：" + error.Message);
+            Error("启动器更新失败：" + NetworkDiagnostics.Explain(error));
         } finally {
             installing = false;
             if (!IsDisposed) {
