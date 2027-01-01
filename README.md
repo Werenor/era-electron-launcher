@@ -44,10 +44,10 @@ keystate 采用 Electron 输入事件与 Windows 原生松键校验，修复真�
 .uild.ps1
 ```
 
-脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.2-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
+脚本编译启动器和原生组件，运行检查，生成 `dist/EreDeck-v0.8.3-win-x64.zip` 与 SHA256SUMS.txt。构建和运行均无需下载原版引擎，无 Python 依赖。
 
 ```powershell
-.\dist\EreDeck-v0.8.2-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
+.\dist\EreDeck-v0.8.3-win-x64\StartGame.exe --self-test C:\Temp\launcher-checks.txt
 ```
 
 为兼容旧版自动更新器，发布包仍保留原来的四个文件。启动器不再加载内置补丁，实时按键由游戏声明的独立插件提供。

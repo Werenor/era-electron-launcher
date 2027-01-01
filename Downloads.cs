@@ -18,10 +18,19 @@ internal sealed class LauncherRelease { internal string Tag, Url, Notes, Package
 internal static class Downloads {
     internal const string EngineApi="https://gitgud.io/api/v4/projects/29406/releases?per_page=50";
     internal const string UpdateApi="https://api.github.com/repos/Werenor/era-electron-launcher/releases/latest";
+    internal static void ConfigureTls() {
+        // The .NET Framework compiler used by build.ps1 may lack the Tls13 name.
+        const SecurityProtocolType tls13 = (SecurityProtocolType)12288;
+        try {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | tls13;
+        } catch (NotSupportedException) {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        }
+    }
     static HttpClient Client() {
-        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        Downloads.ConfigureTls();
         var client=new HttpClient {Timeout=TimeSpan.FromSeconds(30)};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.2");return client;
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EreDeck/0.8.3");return client;
     }
     static Dictionary<string,object> Dict(object value) {return (Dictionary<string,object>)value;}
     static string Str(Dictionary<string,object> d,string key) {return d.ContainsKey(key)?Convert.ToString(d[key]):"";}

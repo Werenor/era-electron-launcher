@@ -47,7 +47,7 @@ internal static class GameUpdates {
  internal static async Task<Result> Check(string directory,Func<string,Task<string>> fetch=null) {
   var game=Read(directory);if(game==null)throw new IOException("当前游戏尚未声明仓库和版本号。");
   if(fetch==null) {
-   ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+   Downloads.ConfigureTls();
    using(var client=new HttpClient {Timeout=TimeSpan.FromSeconds(25)}) {
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Era-Electron-Launcher");
     return await Check(directory,endpoint=>client.GetStringAsync(endpoint));

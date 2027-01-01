@@ -17,6 +17,10 @@ internal static class LauncherTests {
         string originalRoot = LauncherPaths.UserRoot, originalHome = LauncherPaths.Home;
         string test = Path.Combine(Path.GetTempPath(), "ere-launcher-test-" + Guid.NewGuid().ToString("N"));
         try {
+            Downloads.ConfigureTls();
+            var protocols = System.Net.ServicePointManager.SecurityProtocol;
+            Verify(protocols == System.Net.SecurityProtocolType.Tls12 ||
+                protocols == (System.Net.SecurityProtocolType.Tls12 | (System.Net.SecurityProtocolType)12288), "Unexpected TLS protocols");
             Directory.CreateDirectory(test); LauncherPaths.UserRoot = Path.Combine(test, "user"); LauncherPaths.Home = test;
             Directory.CreateDirectory(Path.Combine(test,"game","ere")); File.WriteAllText(Path.Combine(test,"game","ere","main.js"), "module.exports=async()=>{};");
             var config = LauncherStore.Load(); Verify(config.Profiles.Count == 0 && config.Engines.Count == 0, "clean public first run");

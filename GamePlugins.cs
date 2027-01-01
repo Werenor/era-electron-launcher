@@ -138,7 +138,7 @@ internal static class GamePlugins {
   }finally {if(File.Exists(temporary))File.Delete(temporary);}
  }
  static void Fetch(string repo,string destination,Action<string> log) {
-  ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
+  Downloads.ConfigureTls();
   string work=Path.Combine(LauncherPaths.UserRoot,"plugins",".download-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(work);
   try {
    using(var client=new Client()) {
